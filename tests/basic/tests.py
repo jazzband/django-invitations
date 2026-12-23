@@ -584,3 +584,30 @@ class TestInvitationsAdmin:
         fields = list(response.context_data["adminform"].form.fields.keys())
         expected_fields = ["accepted", "key", "sent", "inviter", "email", "created"]
         assert fields == expected_fields
+
+    def test_admin_add_form_saves_extra_fields_on_custom_model(self, super_user):
+        from invitations.forms import InvitationAdminAddForm
+        from tests.models import ExampleSwappableInvitation
+
+        class CustomInvitationAddForm(InvitationAdminAddForm):
+            class Meta(InvitationAdminAddForm.Meta):
+                model = ExampleSwappableInvitation
+                fields = ("email", "inviter", "additonal_field")
+
+        request = RequestFactory().get("/")
+        request.user = super_user
+        form = CustomInvitationAddForm(
+            data={
+                "email": "custom@example.com",
+                "inviter": super_user.id,
+                "additonal_field": "custom value",
+            }
+        )
+        form.request = request
+        assert form.is_valid(), form.errors
+        instance = form.save()
+        saved = ExampleSwappableInvitation.objects.get(pk=instance.pk)
+        assert saved.email == "custom@example.com"
+        assert saved.inviter == super_user
+        assert saved.additonal_field == "custom value"
+        assert saved.sent is not None
