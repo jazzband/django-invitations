@@ -64,11 +64,19 @@ class InvitationAdminAddForm(forms.ModelForm, CleanEmailMixin):
     def save(self, *args, **kwargs):
         cleaned_data = super().clean()
         email = cleaned_data.get("email")
+        model = self._meta.model
         params = {"email": email}
-        if cleaned_data.get("inviter"):
-            params["inviter"] = cleaned_data.get("inviter")
-        instance = Invitation.create(**params)
+        for field in model._meta.concrete_fields:
+            if field.name == "email" or field.name not in self.fields:
+                continue
+            if field.name not in cleaned_data:
+                continue
+            if field.name == "inviter" and not cleaned_data.get("inviter"):
+                continue
+            params[field.name] = cleaned_data.get(field.name)
+        instance = model.create(**params)
         instance.send_invitation(self.request)
+        self.instance = instance
         super().save(*args, **kwargs)
         return instance
 
