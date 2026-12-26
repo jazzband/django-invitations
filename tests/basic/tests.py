@@ -16,6 +16,7 @@ except ImportError:
 import pytest
 from django.contrib.auth.models import AnonymousUser
 from django.core import mail
+from django.db import IntegrityError
 from freezegun import freeze_time
 
 from invitations.adapters import BaseInvitationsAdapter, get_invitations_adapter
@@ -130,6 +131,25 @@ class TestInvitationsSendView:
             app_settings.CONFIRMATION_URL_NAME,
             kwargs={"key": invitation.key},
         )
+
+    @patch.object(Invitation, "send_invitation", side_effect=RuntimeError("boom"))
+    def test_unexpected_error_is_not_silently_swallowed(self, _mock_send, user_a):
+        self.client.login(username="flibble", password="password")
+        with pytest.raises(RuntimeError, match="boom"):
+            self.client.post(
+                reverse("invitations:send-invite"),
+                {"email": "email@example.com"},
+            )
+
+    @patch.object(InviteForm, "save", side_effect=IntegrityError("duplicate"))
+    def test_integrity_error_returns_invalid_form(self, _mock_save, user_a):
+        self.client.login(username="flibble", password="password")
+        resp = self.client.post(
+            reverse("invitations:send-invite"),
+            {"email": "email@example.com"},
+        )
+        assert resp.status_code == 200
+        assert resp.context_data["form"].is_valid() is True
 
     @override_settings(INVITATION_MODEL="ExampleSwappableInvitation")
     @freeze_time("2015-07-30 12:00:06")
