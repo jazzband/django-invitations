@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.contrib.auth import REDIRECT_FIELD_NAME, logout
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError
 from django.core.validators import validate_email
 from django.http import (
     Http404,
@@ -45,7 +46,7 @@ class SendInvite(FormView):
             invite.inviter = self.request.user
             invite.save()
             invite.send_invitation(self.request)
-        except Exception:
+        except (IntegrityError, ValidationError):
             return self.form_invalid(form)
         return self.render_to_response(
             self.get_context_data(
